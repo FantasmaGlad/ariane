@@ -1,0 +1,32 @@
+name: Problem
+description: Ariane does something wrong, or refuses something right.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Remove tokens, addresses and names of players from what you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and processor
+      placeholder: Debian 13, x86_64
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens, and what should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+    validations:
+      required: true
