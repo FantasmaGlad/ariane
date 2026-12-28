@@ -19,7 +19,7 @@ fn dependencies(workspace: &Path, name: &str) -> Result<BTreeSet<String>, Box<dy
             "1",
         ])
         .args(["--prefix", "none", "--format", "{p}", "--target", "all"])
-        .args(["--edges", "normal,build,dev"])
+        .args(["--edges", "normal,build,dev", "--all-features"])
         .output()?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
@@ -50,5 +50,36 @@ fn every_crate_has_its_line() -> Result<(), Box<dyn Error>> {
         found.insert(format!("ariane-{}", entry?.file_name().to_string_lossy()));
     }
     assert_eq!(found, ALLOWED.map(|(name, _)| name.to_owned()).into());
+    Ok(())
+}
+
+#[test]
+fn an_optional_dependency_is_seen() -> Result<(), Box<dyn Error>> {
+    let workspace = Path::new(env!("CARGO_TARGET_TMPDIR")).join("optional");
+    for (name, extra) in [
+        (
+            "outer",
+            "inner = { path = \"../inner\", optional = true }\n",
+        ),
+        ("inner", ""),
+    ] {
+        fs::create_dir_all(workspace.join(name).join("src"))?;
+        fs::write(workspace.join(name).join("src/lib.rs"), "")?;
+        let manifest = format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\n{extra}"
+        );
+        fs::write(workspace.join(name).join("Cargo.toml"), manifest)?;
+    }
+    let members = "[workspace]\nresolver = \"3\"\nmembers = [\"outer\", \"inner\"]\n";
+    fs::write(workspace.join("Cargo.toml"), members)?;
+    let locked = Command::new(env!("CARGO"))
+        .current_dir(&workspace)
+        .args(["generate-lockfile", "--offline"])
+        .status()?;
+    assert!(locked.success());
+    assert_eq!(
+        dependencies(&workspace, "outer")?,
+        ["inner".to_owned()].into()
+    );
     Ok(())
 }
