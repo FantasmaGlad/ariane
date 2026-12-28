@@ -1,7 +1,7 @@
 <h1 align="center">ariane</h1>
 
 <p align="center">
-  A native manager for Minecraft servers, written in Rust.
+  A manager for Minecraft servers, written in Rust.
 </p>
 
 <p align="center">
@@ -22,11 +22,9 @@
 
 Nothing can be installed yet. This repository holds the first building blocks: names, versions of the game, and the life of a server.
 
-The goal: create, tune, watch, back up and update any server on any machine, from one program, without a container. Every action will exist in the API, the command and the web page.
-
 ## Contributing
 
-Read the [contributing guide](docs/CONTRIBUTING.md) and the [code of conduct](docs/CODE_OF_CONDUCT.md) first.
+Contributions open with version 0.0.1 of Ariane: [contributing guide](docs/CONTRIBUTING.md), [code of conduct](docs/CODE_OF_CONDUCT.md).
 
 ## Related
 
