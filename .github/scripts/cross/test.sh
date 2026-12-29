@@ -25,8 +25,9 @@ runner() {
   processor=${processor/gc/}
   if [ "$processor" = "$(uname -m)" ]; then
     echo env
-  else
-    command -v "qemu-$processor-static" || command -v "qemu-$processor"
+  elif ! command -v "qemu-$processor-static" && ! command -v "qemu-$processor"; then
+    echo "ERROR: no emulator for $processor" >&2
+    return 1
   fi
 }
 
@@ -35,7 +36,7 @@ run_here() {
   program=$(runner)
   export QEMU_LD_PREFIX=/usr/riscv64-linux-gnu
   while IFS=$'\t' read -r folder binary; do
-    (cd "$folder" && "$program" "$binary")
+    (cd "$folder" && "$program" "$binary" < /dev/null)
   done < "$work/tests"
 }
 
@@ -43,7 +44,9 @@ run_in_freebsd() {
   local binary
   mkdir -p "$work/payload/ariane"
   while IFS=$'\t' read -r _ binary; do
-    if [[ "${binary##*/}" != architecture-* ]]; then
+    if [[ "${binary##*/}" = architecture-* ]]; then
+      echo "LEFT OUT ${binary##*/}: it calls cargo, which the machine does not have"
+    else
       cp "$binary" "$work/payload/ariane/"
     fi
   done < "$work/tests"
@@ -58,22 +61,29 @@ compile > "$work/messages"
 jq -r 'select(.reason == "compiler-artifact" and .executable != null and .profile.test)
   | "\(.manifest_path | rtrimstr("/Cargo.toml"))\t\(.executable)"' "$work/messages" > "$work/tests"
 count=$(wc -l < "$work/tests")
-if [ "$count" -lt 5 ]; then
-  echo "ERROR: $count test programs for $target" >&2
-  exit 1
-fi
+suites=$(git ls-files 'crates/*/tests/*.rs' | wc -l)
 
 case $target in
   *-linux-*) run_here | tee "$work/output" ;;
-  x86_64-unknown-freebsd) run_in_freebsd | tee "$work/output" ;;
-  *)
-    echo "COMPILED $target: $count test programs, not run, no machine for it"
+  x86_64-unknown-freebsd)
+    run_in_freebsd | tee "$work/output"
+    left_out=$(grep -c '^LEFT OUT ' "$work/output")
+    count=$((count - left_out))
+    suites=$((suites - left_out))
+    ;;
+  aarch64-unknown-freebsd | riscv64gc-unknown-freebsd)
+    echo "COMPILED ONLY $target: $count test programs, none was run, no emulated machine is set up here"
     exit 0
     ;;
+  *)
+    echo "ERROR: nothing says how to run $target" >&2
+    exit 1
+    ;;
 esac
-passed=$(grep -c '^test result: ok\. [1-9]' "$work/output" || true)
-if [ "$passed" -lt 2 ]; then
-  echo "ERROR: $passed test programs reported a test for $target" >&2
+finished=$(grep -c '^test result: ok\. .* 0 ignored;' "$work/output" || true)
+filled=$(grep -c '^test result: ok\. [1-9]' "$work/output" || true)
+if [ "$suites" -eq 0 ] || [ "$finished" -ne "$count" ] || [ "$filled" -lt "$suites" ]; then
+  echo "ERROR: $target finished $finished programs of $count, $filled with a test for $suites suites" >&2
   exit 1
 fi
-echo "RUN $target: $passed test programs passed"
+echo "RUN $target: $finished test programs, $filled with a test"

@@ -97,7 +97,7 @@ jobs:
           persist-credentials: false
       - name: Install the tools of the target
         run: .github/scripts/cross/install.sh "$TARGET" "$RUNNER_TEMP/cross"
-      - name: Compile the tests and run them
+      - name: Compile the tests, and run them where a machine exists
         run: PATH="$RUNNER_TEMP/cross/bin:$PATH" .github/scripts/cross/test.sh "$TARGET"
 
   deny:
@@ -139,6 +139,8 @@ jobs:
         run: .github/scripts/mirror-test.sh
       - name: Test the removal of old deployments
         run: .github/scripts/prune-deployments-test.sh
+      - name: Test the driver of the FreeBSD machine
+        run: python3 -B -m unittest discover --start-directory .github/scripts/cross
 
   codeql:
     name: CodeQL (${{ matrix.language }})

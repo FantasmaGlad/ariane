@@ -3,5 +3,5 @@ set -eu
 
 uname -mrs
 for program in /ariane/*-*; do
-  "$program"
+  "$program" < /dev/null
 done

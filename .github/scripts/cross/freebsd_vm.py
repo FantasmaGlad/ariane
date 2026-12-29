@@ -1,12 +1,12 @@
 import argparse
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
 import time
 
-EXIT = r"ARIANE-EXIT=(\d+)\s"
 PANIC = re.compile(r"^panic: .*$", re.MULTILINE)
 
 
@@ -87,10 +87,11 @@ def main():
     arguments = parser.parse_args()
     process = subprocess.Popen(machine(arguments.image, arguments.payload), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     console = Console(process)
+    marker = secrets.token_hex(16)
     try:
         boot(console, arguments.limit)
-        console.send(f"sh -c 'tar -x -f /dev/vtbd1 -C / && sh {arguments.script}; echo ARIANE-EXIT=$?' < /dev/null 2>&1 | cat")
-        status = int(console.wait(EXIT, arguments.limit)[1])
+        console.send(f"sh -c 'tar -x -f /dev/vtbd1 -C / && sh {arguments.script}; echo {marker}=$?' < /dev/null 2>&1 | cat")
+        status = int(console.wait(rf"{marker}=(\d+)\s", arguments.limit)[1])
     finally:
         process.kill()
         process.wait()
