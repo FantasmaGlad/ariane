@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15, macos-15-intel]
     timeout-minutes: 20
     permissions:
       contents: read
@@ -65,18 +65,40 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --release --locked
 
-  freebsd:
-    name: freebsd
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+  cross:
+    name: cross (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+          - target: riscv64gc-unknown-linux-gnu
+            os: ubuntu-24.04
+          - target: riscv64gc-unknown-linux-musl
+            os: ubuntu-24.04
+          - target: x86_64-unknown-freebsd
+            os: ubuntu-24.04
+          - target: aarch64-unknown-freebsd
+            os: ubuntu-24.04
+          - target: riscv64gc-unknown-freebsd
+            os: ubuntu-24.04
+    timeout-minutes: 25
     permissions:
       contents: read
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup target add x86_64-unknown-freebsd
-      - run: cargo check --workspace --locked --target x86_64-unknown-freebsd
+      - name: Install the tools of the target
+        run: .github/scripts/cross/install.sh "$TARGET" "$RUNNER_TEMP/cross"
+      - name: Compile the tests, and run them where a machine exists
+        run: PATH="$RUNNER_TEMP/cross/bin:$PATH" .github/scripts/cross/test.sh "$TARGET"
 
   deny:
     name: deny
@@ -117,6 +139,8 @@ jobs:
         run: .github/scripts/mirror-test.sh
       - name: Test the removal of old deployments
         run: .github/scripts/prune-deployments-test.sh
+      - name: Test the driver of the FreeBSD machine
+        run: python3 -B -m unittest discover --start-directory .github/scripts/cross
 
   codeql:
     name: CodeQL (${{ matrix.language }})
@@ -128,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, rust]
+        language: [actions, python, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -158,7 +182,7 @@ jobs:
     name: ci result
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [clippy, codeql, deny, fmt, freebsd, test, workflow-lint]
+    needs: [clippy, codeql, cross, deny, fmt, test, workflow-lint]
     if: always()
     steps:
       - name: Require every job to succeed
@@ -167,6 +191,6 @@ jobs:
         run: |
           set -euo pipefail
           jq -e '
-            keys == ["clippy", "codeql", "deny", "fmt", "freebsd", "test", "workflow-lint"] and
+            keys == ["clippy", "codeql", "cross", "deny", "fmt", "test", "workflow-lint"] and
             all(.[]; .result == "success")
           ' <<< "$RESULTS"
